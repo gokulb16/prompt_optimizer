@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "PromptOptimizer",
+  "description": "Improve your prompts with a local or configured LLM. Review and copy to any AI platform.",
+  "version": "0.1.0",
+  "action": {"default_popup": "popup.html", "default_title": "PromptOptimizer"},
+  "permissions": ["storage", "activeTab", "scripting", "clipboardWrite"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "content_security_policy": {"extension_pages": "script-src 'self'; object-src 'self'"}
+}
