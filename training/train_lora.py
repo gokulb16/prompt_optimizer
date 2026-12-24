@@ -1,4 +1,4 @@
-"""Optional supervised LoRA training; requires an installed ML stack and a GPU.
+"""Legacy Qwen2.5 text-model LoRA starter; not compatible with Qwen 3.5 by default.
 Seed dataset is illustrative only. Do not treat its results as production quality.
 """
 import argparse
@@ -32,14 +32,16 @@ def load_data(path, tokenizer, max_length):
     return samples
 
 def main():
-    parser = argparse.ArgumentParser(description="Train a prompt-optimizer LoRA adapter.")
-    parser.add_argument("--base-model", default="Qwen/Qwen2.5-3B-Instruct")
+    parser = argparse.ArgumentParser(description="Legacy Qwen2.5 text-model LoRA starter. Qwen 3.5 training is not implemented here.")
+    parser.add_argument("--base-model", required=True, help="Explicit Qwen2.5-Instruct text model ID.")
     parser.add_argument("--train", default=str(ROOT / "training/train.jsonl"))
     parser.add_argument("--validation", default=str(ROOT / "training/holdout.jsonl"))
     parser.add_argument("--output", default=str(ROOT / "training/adapter"))
     parser.add_argument("--epochs", type=int, default=2)
     parser.add_argument("--max-length", type=int, default=2048)
     args = parser.parse_args()
+    if "qwen2.5" not in args.base_model.lower() or "instruct" not in args.base_model.lower():
+        parser.error("This legacy training example expects a Qwen2.5-Instruct text model; use export_chat_data.py to prepare examples for a future Qwen 3.5 trainer.")
     import torch
     from transformers import AutoTokenizer, AutoModelForCausalLM, Trainer, TrainingArguments
     from peft import LoraConfig, get_peft_model

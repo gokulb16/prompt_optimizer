@@ -9,8 +9,11 @@
 </head>
 <body>
 <header>
-  <div class="brand"><span class="mark" aria-hidden="true">P<span>✦</span></span><div><h1>Prompt<span>Optimizer</span></h1><p>Better prompts. Any AI.</p></div></div>
-  <button type="button" class="icon-button" id="settings-toggle" aria-expanded="false" aria-controls="settings">Settings</button>
+  <div class="brand"><span class="mark" aria-hidden="true">P<span>✦</span></span><div><h1>Prompt<span>Optimizer</span></h1><p>Review, refine, reuse.</p></div></div>
+  <div class="header-actions">
+    <button type="button" class="icon-button" id="sidebar" hidden>Open sidebar</button>
+    <button type="button" class="icon-button" id="settings-toggle" aria-expanded="false" aria-controls="settings">Settings</button>
+  </div>
 </header>
 <main>
   <section id="settings" hidden aria-label="Connection settings">
@@ -20,7 +23,7 @@
     <input id="token" type="password" autocomplete="off" placeholder="Token printed in the terminal">
     <div class="actions"><button id="save" type="button" class="secondary">Save token</button><button id="check" type="button" class="secondary">Check connection</button></div>
   </section>
-  <div class="eyebrow">YOUR PROMPT</div>
+  <div class="field-heading"><div class="eyebrow">YOUR PROMPT</div><button id="clear" class="text-button" type="button">Clear</button></div>
   <div class="field-heading"><label for="prompt">What do you want the AI to do?</label><button id="import" class="text-button" type="button">Import selection</button></div>
   <textarea id="prompt" placeholder="e.g. Explain binary search in Python with an example." maxlength="8000" rows="5"></textarea>
   <div class="count" id="count">0 / 8000</div>
@@ -39,11 +42,12 @@
   <section id="result" hidden>
     <div class="field-heading result-heading"><h2>Optimized prompt</h2><button id="copy" type="button" class="secondary">Copy</button></div>
     <p class="sub" id="model"></p>
+    <div id="warnings-box" class="warnings" hidden><h3>Check original constraints</h3><ul id="warnings"></ul><p class="sub">These are possible omissions, not a quality score.</p></div>
     <label for="output" class="sr-only">Editable optimized prompt</label>
     <textarea id="output" rows="8"></textarea>
     <div id="changes-box" hidden><h3>What changed</h3><ul id="changes"></ul></div>
     <div id="questions-box" hidden><h3>Clarify if needed</h3><ul id="questions"></ul></div>
-    <p class="sub">Review and edit before pasting into your AI. Nothing is submitted automatically.</p>
+    <p class="sub">Compare with your original prompt; automatic checks can miss changes. Nothing is submitted automatically.</p>
   </section>
 </main>
 <footer><span class="privacy-dot"></span><span>Prompts are sent only to your configured model when you click Optimize. No prompt history is saved by this extension.</span></footer>

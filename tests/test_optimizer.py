@@ -89,7 +89,35 @@ class TestService(unittest.TestCase):
         self.assertEqual(status,200)
         self.assertEqual(data["optimized_prompt"],VALID["optimized_prompt"])
         self.assertEqual(data["model"],"test-model")
+        self.assertEqual(data["warnings"],[])
+        self.assertIsInstance(data["elapsed_ms"],int)
         self.assertEqual(headers["Cache-Control"], "no-store")
+    def test_server_constraint_warning(self):
+        status, data, _ = self.request(payload={"prompt":"Explain binary search in exactly 10 words"})
+        self.assertEqual(status, 200)
+        self.assertTrue(data["warnings"])
+
+    def test_model_busy(self):
+        running = threading.Event()
+        release = threading.Event()
+        previous = self.provider.complete
+        def block(messages):
+            running.set()
+            release.wait(5)
+            return previous(messages)
+        self.provider.complete = block
+        result = []
+        worker = threading.Thread(target=lambda: result.append(self.request(payload={"prompt":"first"})))
+        worker.start()
+        try:
+            self.assertTrue(running.wait(3))
+            self.assertEqual(self.request(payload={"prompt":"second"})[0],429)
+        finally:
+            release.set()
+            worker.join(5)
+        self.assertEqual(result[0][0],200)
+        self.assertEqual(self.request(payload={"prompt":"third"})[0],200)
+
     def test_unauthorized(self):
         self.assertEqual(self.request(payload={"prompt":"hi"},token="wrong")[0],401)
         self.assertIsNone(self.provider.messages)
@@ -111,6 +139,7 @@ class TestService(unittest.TestCase):
         status,data,_ = self.request(path="/health")
         self.assertEqual(status,200)
         self.assertIn("not checked",data["note"])
+        self.assertIsNone(data["model_ready"])
     def test_preflight(self):
         origin = "chrome-extension://"+"a"*32
         status,_,headers = self.request(method="OPTIONS",origin=origin)

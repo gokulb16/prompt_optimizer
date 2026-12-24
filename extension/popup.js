@@ -1,6 +1,7 @@
 "use strict";
 const el = (id) => document.getElementById(id);
 const API = "http://127.0.0.1:8765";
+let sidebarWindowId;
 const setStatus = (message, state = "") => {
   el("status").textContent = message;
   el("status").className = state;
@@ -33,7 +34,7 @@ async function api(path, token, payload) {
     headers: {"Authorization": "Bearer " + token, ...(payload && {"Content-Type": "application/json"})},
     ...(payload && {body: JSON.stringify(payload)}),
     cache: "no-store",
-    signal: AbortSignal.timeout(135000)
+    signal: AbortSignal.timeout(payload ? 615000 : 12000)
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw Error(typeof data.error === "string" ? data.error : "Request failed (" + response.status + ").");
@@ -46,6 +47,25 @@ function describe(error) {
 }
 el("settings-toggle").addEventListener("click", () => showSettings(el("settings").hidden));
 el("prompt").addEventListener("input", count);
+el("clear").addEventListener("click", () => {
+  if (el("optimize").disabled) return;
+  if ((el("prompt").value || el("context").value || el("output").value)
+      && !confirm("Clear this prompt, context and result?")) return;
+  for (const field of ["prompt", "context", "output"]) el(field).value = "";
+  for (const list of ["changes", "questions", "warnings"]) renderList(list, []);
+  el("result").hidden = true;
+  count();
+  setStatus("");
+  el("prompt").focus();
+});
+el("sidebar").addEventListener("click", () => {
+  if (sidebarWindowId === undefined) return;
+  // Invoke directly in the user gesture. No asynchronous work before open().
+  if ((el("prompt").value || el("output").value || el("context").value)
+      && !confirm("The sidebar opens a fresh workspace. Copy anything you want to keep first. Open it?")) return;
+  chrome.sidePanel.open({windowId: sidebarWindowId})
+    .catch(() => setStatus("Cannot open the sidebar. Continue using this popup.", "error"));
+});
 el("save").addEventListener("click", async () => {
   const token = el("token").value.trim();
   if (token.length < 24) return setStatus("Paste the access token shown in your server terminal.", "error");
@@ -57,7 +77,8 @@ el("save").addEventListener("click", async () => {
 el("check").addEventListener("click", async () => {
   try {
     const data = await api("/health", await readToken());
-    setStatus("Local API connected · " + data.model + " · inference not yet checked.", "success");
+    const note = typeof data.note === "string" ? data.note : "Inference not yet checked.";
+    setStatus("Local API connected · " + data.model + " · " + note, data.model_ready === false ? "error" : "success");
   } catch (error) { setStatus(describe(error), "error"); }
 });
 el("import").addEventListener("click", async () => {
@@ -94,6 +115,7 @@ el("optimize").addEventListener("click", async () => {
   if (!prompt) return setStatus("Enter a prompt first.", "error");
   const button = el("optimize");
   button.disabled = true;
+  for (const field of ["prompt", "context", "platform", "mode", "import", "clear", "sidebar"]) el(field).disabled = true;
   el("result").hidden = true;
   setStatus("Optimizing with your model… This can take a minute on a local computer.");
   try {
@@ -106,13 +128,18 @@ el("optimize").addEventListener("click", async () => {
       throw Error("The server returned an invalid result.");
     }
     el("output").value = data.optimized_prompt;
-    el("model").textContent = "Model: " + data.model;
+    const duration = typeof data.elapsed_ms === "number" && Number.isFinite(data.elapsed_ms) ? " · " + (data.elapsed_ms / 1000).toFixed(1) + " s" : "";
+    el("model").textContent = "Model: " + data.model + duration;
     renderList("changes", data.changes);
     renderList("questions", data.questions);
+    renderList("warnings", Array.isArray(data.warnings) ? data.warnings.filter(v => typeof v === "string") : []);
     el("result").hidden = false;
     setStatus("Ready for your review.", "success");
   } catch (error) { setStatus(describe(error), "error"); }
-  finally { button.disabled = false; }
+  finally {
+    button.disabled = false;
+    for (const field of ["prompt", "context", "platform", "mode", "import", "clear", "sidebar"]) el(field).disabled = false;
+  }
 });
 el("copy").addEventListener("click", async () => {
   try {
@@ -131,4 +158,14 @@ el("copy").addEventListener("click", async () => {
     if (!el("token").value) el("token").value = token;
     showSettings(!token);
   } catch (error) { setStatus(describe(error), "error"); }
+  // Sidebar is optional; the popup remains usable when the API is absent.
+  if (!location.pathname.endsWith("/sidepanel.html") && chrome.sidePanel?.open && chrome.windows?.getCurrent) {
+    try {
+      const current = await chrome.windows.getCurrent();
+      if (typeof current.id === "number" && current.id >= 0) {
+        sidebarWindowId = current.id;
+        el("sidebar").hidden = false;
+      }
+    } catch { /* Leave the sidebar button hidden. */ }
+  }
 })();
