@@ -6,9 +6,13 @@ import os
 import re
 import secrets
 import socket
+import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from optimizer.engine import OptimizeRequest, ValidationError, optimize
-from optimizer.provider import ChatProvider, ProviderError
+from optimizer.provider import ProviderError
+from optimizer.config import make_provider
+from optimizer.audit import constraint_warnings
 
 MAX_BODY = 65000
 ADDR = "127.0.0.1"
@@ -16,8 +20,9 @@ PORT = 8765
 EXTENSION_ORIGIN = re.compile(r"chrome-extension://[a-p]{32}$")
 
 def make_handler(provider, token):
+    inference_slot = threading.BoundedSemaphore(1)
     class Handler(BaseHTTPRequestHandler):
-        server_version = "PromptOptimizer/0.1"
+        server_version = "PromptOptimizer/0.2"
         sys_version = ""
 
         def setup(self):
@@ -75,8 +80,11 @@ def make_handler(provider, token):
             if not self.gate():
                 return
             if self.path == "/health":
-                self.reply(200, {"status": "ok", "model": provider.model,
-                                 "note": "API is running; model inference is not checked."})
+                probe = getattr(provider, "readiness", None)
+                readiness = probe() if callable(probe) else {
+                    "model_ready": None, "note": "API is running; model inference is not checked."
+                }
+                self.reply(200, {"status": "ok", "model": provider.model, **readiness})
             else:
                 self.reply(404, {"error": "Route not found."})
 
@@ -104,11 +112,18 @@ def make_handler(provider, token):
                 return self.reply(408, {"error": "Request timed out."})
             except ValidationError as exc:
                 return self.reply(400, {"error": str(exc)})
+            if not inference_slot.acquire(blocking=False):
+                return self.reply(429, {"error": "The model is busy optimizing another prompt. Wait for it to finish."})
+            start = time.monotonic()
             try:
                 result = optimize(request, provider)
+                warnings = constraint_warnings(request, result)
             except (ProviderError, ValidationError) as exc:
                 return self.reply(502, {"error": str(exc)})
-            self.reply(200, {**result, "model": provider.model})
+            finally:
+                inference_slot.release()
+            self.reply(200, {**result, "model": provider.model, "warnings": warnings,
+                             "elapsed_ms": round((time.monotonic() - start) * 1000)})
     return Handler
 
 def main():
@@ -119,12 +134,7 @@ def main():
     if len(token) < 24:
         parser.error("OPTIMIZER_TOKEN must be at least 24 characters.")
     try:
-        provider = ChatProvider(
-            endpoint=os.getenv("LLM_ENDPOINT", "http://127.0.0.1:11434/v1/chat/completions"),
-            model=os.getenv("LLM_MODEL", "prompt-optimizer"),
-            api_key=os.getenv("LLM_API_KEY", ""),
-            json_mode=os.getenv("LLM_JSON_MODE", "1") != "0",
-        )
+        provider = make_provider()
     except ValueError as exc:
         parser.error(str(exc))
     with ThreadingHTTPServer((ADDR, args.port), make_handler(provider, token)) as server:

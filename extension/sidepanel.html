@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PromptOptimizer</title>
+<link rel="stylesheet" href="popup.css">
+<script src="popup.js" defer></script>
+</head>
+<body class="sidebar">
+<header>
+  <div class="brand"><span class="mark" aria-hidden="true">P<span>✦</span></span><div><h1>Prompt<span>Optimizer</span></h1><p>Review, refine, reuse.</p></div></div>
+  <div class="header-actions">
+    <button type="button" class="icon-button" id="sidebar" hidden>Open sidebar</button>
+    <button type="button" class="icon-button" id="settings-toggle" aria-expanded="false" aria-controls="settings">Settings</button>
+  </div>
+</header>
+<main>
+  <section id="settings" hidden aria-label="Connection settings">
+    <h2>Connect your model</h2>
+    <p class="sub">Run the local optimizer server and paste its access token. Your model endpoint is configured on the server.</p>
+    <label for="token">Local access token</label>
+    <input id="token" type="password" autocomplete="off" placeholder="Token printed in the terminal">
+    <div class="actions"><button id="save" type="button" class="secondary">Save token</button><button id="check" type="button" class="secondary">Check connection</button></div>
+  </section>
+  <div class="field-heading"><div class="eyebrow">YOUR PROMPT</div><button id="clear" class="text-button" type="button">Clear</button></div>
+  <div class="field-heading"><label for="prompt">What do you want the AI to do?</label><button id="import" class="text-button" type="button">Import selection</button></div>
+  <textarea id="prompt" placeholder="e.g. Explain binary search in Python with an example." maxlength="8000" rows="5"></textarea>
+  <div class="count" id="count">0 / 8000</div>
+  <div class="columns">
+    <div><label for="platform">Target AI</label><select id="platform">
+      <option value="universal">Any AI</option><option value="chatgpt">ChatGPT</option><option value="gemini">Gemini</option><option value="claude">Claude</option><option value="copilot">Copilot</option><option value="perplexity">Perplexity</option><option value="deepseek">DeepSeek</option>
+    </select></div>
+    <div><label for="mode">Style</label><select id="mode"><option value="balanced">Balanced</option><option value="concise">Concise</option><option value="detailed">Detailed</option></select></div>
+  </div>
+  <details id="context-panel">
+    <summary>Add context (optional)</summary>
+    <label for="context" class="sr-only">Additional context</label><textarea id="context" rows="3" maxlength="2000" placeholder="Audience, format, constraints or background"></textarea>
+  </details>
+  <button type="button" id="optimize" class="primary"><span aria-hidden="true">✦</span> Optimize prompt</button>
+  <p id="status" role="status" aria-live="polite"></p>
+  <section id="result" hidden>
+    <div class="field-heading result-heading"><h2>Optimized prompt</h2><button id="copy" type="button" class="secondary">Copy</button></div>
+    <p class="sub" id="model"></p>
+    <div id="warnings-box" class="warnings" hidden><h3>Check original constraints</h3><ul id="warnings"></ul><p class="sub">These are possible omissions, not a quality score.</p></div>
+    <label for="output" class="sr-only">Editable optimized prompt</label>
+    <textarea id="output" rows="8"></textarea>
+    <div id="changes-box" hidden><h3>What changed</h3><ul id="changes"></ul></div>
+    <div id="questions-box" hidden><h3>Clarify if needed</h3><ul id="questions"></ul></div>
+    <p class="sub">Compare with your original prompt; automatic checks can miss changes. Nothing is submitted automatically.</p>
+  </section>
+</main>
+<footer><span class="privacy-dot"></span><span>Prompts are sent only to your configured model when you click Optimize. No prompt history is saved by this extension.</span></footer>
+</body>
+</html>
