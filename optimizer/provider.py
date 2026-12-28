@@ -4,6 +4,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
+from optimizer.engine import generation_budget
 
 class ProviderError(RuntimeError):
     pass
@@ -30,8 +31,14 @@ class ChatProvider:
             raise ValueError("Configure a model name.")
 
     def complete(self, messages):
+        return self._complete(messages, 1800)
+
+    def complete_for_request(self, request):
+        return self._complete(request.messages(), generation_budget(request, 1800)), {}
+
+    def _complete(self, messages, max_tokens):
         payload = {"model": self.model, "messages": messages, "temperature": 0.2,
-                   "stream": False, "max_tokens": 1800}
+                   "stream": False, "max_tokens": max_tokens}
         if self.json_mode:
             payload["response_format"] = {"type": "json_object"}
         headers = {"Content-Type": "application/json", "Accept": "application/json"}

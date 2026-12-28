@@ -1,4 +1,4 @@
-# PromptOptimizer 0.2 — Qwen 3.5 9B
+# PromptOptimizer 0.3 — Fast Qwen 3.5 9B
 
 A local-first, Qwen 3.5 9B-powered prompt optimizer and portable browser extension. Improve a draft before sending it to ChatGPT, Gemini, Claude, Copilot, Perplexity, DeepSeek, or another text-based assistant. This is a functional **model-backed prototype**, not newly pretrained or fine-tuned weights.
 
@@ -42,7 +42,7 @@ The browser extension does not directly integrate with or modify other AI provid
    - Pin and open **PromptOptimizer**. Use **Open sidebar** before entering a prompt to keep the optimizer open alongside a website while local inference runs (on compatible Chromium browsers). The ordinary popup is still available.
    - In Settings, paste the access token, click **Save token**, then **Check connection**.
    - The native Ollama connection check verifies whether the configured tag is listed as installed. Inference has not been tested until you optimize a prompt. If the model is missing, download it; if Ollama is unreachable, start/update Ollama.
-6. Paste or explicitly import a selection, choose the target AI and mode, and click **Optimize prompt**. Review the model name, elapsed time, clarifying questions and any possible constraint warnings. Edit the result if needed, click **Copy**, and paste into the AI assistant you prefer. **Clear** removes the current in-memory prompt and result. Do not close the popup during a long request; use the sidebar instead.
+6. Paste or explicitly import a selection, choose the target AI and mode (Fast is preselected in the extension), and click **Optimize prompt**. Review the model name, elapsed time, clarifying questions and any possible constraint warnings. Edit the result if needed, click **Copy**, and paste into the AI assistant you prefer. **Clear** removes the current in-memory prompt and result. Do not close the popup during a long request; use the sidebar instead.
 
 Optional: create a named Qwen 3.5 9B specialization using the Modelfile. This is configuration, not fine-tuning:
 
@@ -51,6 +51,34 @@ ollama create prompt-optimizer-qwen35 -f model/Modelfile
 ```
 
 Then set `LLM_MODEL=prompt-optimizer-qwen35` before starting the API. The model instructions are also supplied by the engine. If the 9B model cannot run on your hardware, you can deliberately select a smaller model such as `qwen3.5:4b` after pulling it; it is not the default and has not been benchmarked here.
+
+## Make optimization faster
+
+**Fast** is the new default in the browser extension; older API clients still default to Balanced. Fast requests use a shorter system instruction, ask for only essential output and clarifications, and use a smaller adaptive output cap (384 tokens for short inputs, rising up to the existing provider limit for longer or multilingual inputs). Balanced, Concise and Detailed retain their full editing instructions and token limits. Fast is designed to generate less text, not guarantee a particular response time. If the model reaches its output limit, the server rejects the partial result; retry in Balanced or shorten the input.
+
+Ollama now keeps the selected model in memory for 20 minutes after each generation by default. This avoids repeated loading when resources permit, but can retain several GB of RAM/VRAM. You can optionally move the first load to startup:
+
+```powershell
+py serve.py --warmup
+```
+
+Wait until the API prints its access token. On other operating systems use `python3 serve.py --warmup` or `python serve.py --warmup`. Preloading moves the cold-start wait earlier; it does not make the initial load itself faster. To unload immediately after each request, set `OLLAMA_KEEP_ALIVE_MINUTES=0` (and don't use --warmup). To release model memory now, run `ollama stop qwen3.5:9b` in a separate terminal.
+
+After an optimization, the extension shows elapsed time, model-loading time, generated tokens and tokens/second when Ollama returns those metrics. During the request, use the elapsed counter and keep the sidebar open. Run the following in another terminal while the model is loaded:
+
+```powershell
+ollama ps
+```
+
+Check the PROCESSOR column: full CPU execution can be substantially slower than GPU execution, and mixed CPU/GPU configurations also affect latency. Actual speed depends on your hardware, model quantization, input length and generated output. If the 9B model remains slow, you may deliberately choose a smaller Qwen 3.5 4B model. This requires a separate download and may reduce quality; the 9B model remains the default.
+
+```powershell
+ollama pull qwen3.5:4b
+$env:LLM_MODEL = "qwen3.5:4b"
+py serve.py --warmup
+```
+
+Stop the old API first with Ctrl+C. To return to the 9B model in that terminal, set `$env:LLM_MODEL = "qwen3.5:9b"` and restart. If your laptop is tight on memory, stop the larger loaded model first and consider a smaller context (for short prompts) with `$env:OLLAMA_NUM_CTX = "4096"`. Smaller contexts can lose information on long requests; 8192 remains the default.
 
 ## Example (illustrative, not a measured inference result)
 
@@ -71,6 +99,7 @@ The API always listens on loopback (127.0.0.1). The extension expects port 8765.
 | OLLAMA_URL | http://127.0.0.1:11434 | Native Ollama base URL, restricted to loopback. |
 | OLLAMA_NUM_CTX | 8192 | Context size, 4096–32768; larger sizes may require more memory. |
 | OLLAMA_THINK | false | Request non-thinking output for normal prompt editing; true or default are optional overrides. |
+| OLLAMA_KEEP_ALIVE_MINUTES | 20 | Keep the model resident after a request (0–60 minutes); 0 unloads it. |
 | LLM_TIMEOUT_SECONDS | 240 | Model connection/read timeout, 10–600 seconds. |
 | LLM_ENDPOINT | http://127.0.0.1:11434/v1/chat/completions | For compatibility mode: full chat-completions URL. Use HTTPS for remote providers. |
 | LLM_API_KEY | unset | Model-provider API key for compatibility mode, only if needed. Stored in server environment, not extension. |
@@ -96,7 +125,7 @@ A remote provider requires its own enabled account, model, supported API and bil
 
 - Intent preservation: retain exact entities, constraints, quantities, code, and language.
 - Context and ambiguity: structure the request, give optional clarifying questions, and avoid fabricated context.
-- Three rewrite modes: concise, balanced, detailed.
+- Four rewrite modes: fast (default in browser), concise, balanced, detailed.
 - Advisory platform profiles: universal, ChatGPT, Gemini, Claude, Copilot, Perplexity, DeepSeek.
 - Native Ollama response schema plus strict server-side JSON validation, with editable optimized prompt, changes and clarifying questions.
 - Non-thinking generation requested by default for a short editing task; the native response's separate reasoning field is not returned or logged.
@@ -136,11 +165,12 @@ Response shape on success (illustrative values, not measured timings):
   "questions": [],
   "model": "qwen3.5:9b",
   "warnings": [],
-  "elapsed_ms": 1234
+  "elapsed_ms": 1234,
+  "metrics": {"load_ms": 100, "output_tokens": 80, "tokens_per_second": 20.0}
 }
 ```
 
-`platform` and `mode` default to universal and balanced. `context` is optional. Limits: prompt 8000 characters, context 2000 characters. Errors are returned as JSON with an error message (400 validation, 401 unauthorized, 403 origin/host, 413 size, 415 media type, 429 model busy, 502 model/output issues).
+`platform` and `mode` default to universal and balanced for API clients; the extension explicitly sends fast by default. Metrics are optional numeric provider telemetry (empty object if unavailable), not fabricated speed measurements. `context` is optional. Limits: prompt 8000 characters, context 2000 characters. Errors are returned as JSON with an error message (400 validation, 401 unauthorized, 403 origin/host, 413 size, 415 media type, 429 model busy, 502 model/output issues).
 
 A minimal Python example (replace the token securely, don't commit it):
 
@@ -169,7 +199,7 @@ From the project root:
 python -m unittest discover -s tests -v
 ```
 
-Tests exercise request/response validation, native Ollama payload and readiness against a mock endpoint, compatibility provider, warnings, concurrent-generation protection, untrusted prompt boundaries, authentication, browser-origin/host restrictions, request limits, and dataset export. A separate popup event-flow smoke test using mocked browser and model APIs can be run with `node tests/test_popup.js` (requires Node.js). A real Chromium extension launch could not be verified because the build environment lacks a usable browser executable. Real model inference and training require external downloads and compute and were not run during this build.
+Tests exercise request/response validation, Fast budgets and compact instructions, warmup and metrics, native Ollama payload and readiness against a mock endpoint, compatibility provider, warnings, concurrent-generation protection, untrusted prompt boundaries, authentication, browser-origin/host restrictions, request limits, and dataset export. A separate popup event-flow smoke test using mocked browser and model APIs can be run with `node tests/test_popup.js` (requires Node.js). A real Chromium extension launch could not be verified because the build environment lacks a usable browser executable. Real model inference and training require external downloads and compute and were not run during this build.
 
 ## Fine-tuning a dedicated LLM (optional; not required for the plugin)
 
@@ -187,9 +217,12 @@ To run the validation prompts against your configured live model, first set `OPT
 
 ```sh
 python training/evaluate.py --output evaluation.jsonl
+# Optional: same validation set in Fast and Balanced for a device-specific comparison
+python training/evaluate.py --mode fast --output evaluation-fast.jsonl
+python training/evaluate.py --mode balanced --output evaluation-balanced.jsonl
 ```
 
-Review each candidate against the reference using the included fields: intent, constraints, no invented details, clarity, and safety/usefulness. Measure performance against a baseline model on a larger independent test set before making accuracy claims. The script reports responses received, median latency and possible constraint warnings, not quality scores.
+Review each candidate against the reference using the included fields: intent, constraints, no invented details, clarity, and safety/usefulness. Measure performance against a baseline model on a larger independent test set before making accuracy claims. The script reports responses received, median latency and possible constraint warnings, not quality scores. Compare both runs with a warm model on the same hardware; load latency and generation telemetry are recorded when provided. Review the candidates manually, because faster rewrites may omit nuance.
 
 ## Security and limitations
 
@@ -218,6 +251,7 @@ Review each candidate against the reference using the included fields: intent, c
 - Ollama Qwen model: https://ollama.com/library/qwen3.5:9b
 - Ollama chat: https://docs.ollama.com/api/chat
 - Ollama model list: https://docs.ollama.com/api/tags
+- Ollama preload, GPU check and keep-alive: https://docs.ollama.com/faq
 - Ollama structured output: https://docs.ollama.com/capabilities/structured-outputs
 - Browser sidebar: https://developer.chrome.com/docs/extensions/reference/api/sidePanel
 - Browser activeTab permissions: https://developer.chrome.com/docs/extensions/develop/concepts/activeTab

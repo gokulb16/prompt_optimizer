@@ -31,7 +31,7 @@
     <div><label for="platform">Target AI</label><select id="platform">
       <option value="universal">Any AI</option><option value="chatgpt">ChatGPT</option><option value="gemini">Gemini</option><option value="claude">Claude</option><option value="copilot">Copilot</option><option value="perplexity">Perplexity</option><option value="deepseek">DeepSeek</option>
     </select></div>
-    <div><label for="mode">Style</label><select id="mode"><option value="balanced">Balanced</option><option value="concise">Concise</option><option value="detailed">Detailed</option></select></div>
+    <div><label for="mode">Style</label><select id="mode"><option value="fast" selected>Fast (default)</option><option value="balanced">Balanced</option><option value="concise">Concise</option><option value="detailed">Detailed</option></select></div>
   </div>
   <details id="context-panel">
     <summary>Add context (optional)</summary>
@@ -39,9 +39,11 @@
   </details>
   <button type="button" id="optimize" class="primary"><span aria-hidden="true">✦</span> Optimize prompt</button>
   <p id="status" role="status" aria-live="polite"></p>
+  <p id="waiting" class="sub waiting" hidden aria-live="off"></p>
   <section id="result" hidden>
     <div class="field-heading result-heading"><h2>Optimized prompt</h2><button id="copy" type="button" class="secondary">Copy</button></div>
     <p class="sub" id="model"></p>
+    <p class="sub" id="metrics" hidden></p>
     <div id="warnings-box" class="warnings" hidden><h3>Check original constraints</h3><ul id="warnings"></ul><p class="sub">These are possible omissions, not a quality score.</p></div>
     <label for="output" class="sr-only">Editable optimized prompt</label>
     <textarea id="output" rows="8"></textarea>

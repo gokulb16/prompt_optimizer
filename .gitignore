@@ -4,5 +4,6 @@ __pycache__/
 .venv/
 training/adapter/
 evaluation.jsonl
+evaluation-*.jsonl
 
 training/chat_data/

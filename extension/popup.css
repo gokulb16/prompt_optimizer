@@ -8,3 +8,5 @@ body.sidebar{width:100%;max-width:none}
 .warnings h3{margin:0 0 3px;color:#745218}
 .warnings ul,.warnings .sub{color:#745218}
 @media(max-width:355px){header{padding:12px;gap:7px}.header-actions{gap:3px;flex-wrap:wrap;justify-content:flex-end}main{padding:12px}h1{font-size:15px}}
+
+.waiting{font-variant-numeric:tabular-nums;margin:0} #metrics{font-variant-numeric:tabular-nums}

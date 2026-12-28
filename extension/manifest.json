@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "PromptOptimizer",
   "description": "Optimize prompts with Qwen 3.5 9B or your configured local model. Review and copy to any AI platform.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "action": {
     "default_popup": "popup.html",
     "default_title": "PromptOptimizer"
