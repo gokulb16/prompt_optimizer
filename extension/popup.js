@@ -40,6 +40,17 @@ async function api(path, token, payload) {
   if (!response.ok) throw Error(typeof data.error === "string" ? data.error : "Request failed (" + response.status + ").");
   return data;
 }
+function showMetrics(metrics) {
+  const parts = [];
+  if (metrics && typeof metrics.load_ms === "number" && Number.isFinite(metrics.load_ms) && metrics.load_ms >= 0)
+    parts.push("Load " + (metrics.load_ms / 1000).toFixed(1) + " s");
+  if (metrics && typeof metrics.output_tokens === "number" && Number.isFinite(metrics.output_tokens) && metrics.output_tokens >= 0)
+    parts.push(metrics.output_tokens + " generated tokens");
+  if (metrics && typeof metrics.tokens_per_second === "number" && Number.isFinite(metrics.tokens_per_second) && metrics.tokens_per_second >= 0)
+    parts.push(metrics.tokens_per_second.toFixed(1) + " tokens/s");
+  el("metrics").textContent = parts.join(" · ");
+  el("metrics").hidden = !parts.length;
+}
 function describe(error) {
   if (error instanceof TypeError) return "Cannot reach the local server. Start serve.py and try again.";
   if (error.name === "TimeoutError") return "The model took too long. Try a shorter prompt.";
@@ -117,12 +128,18 @@ el("optimize").addEventListener("click", async () => {
   button.disabled = true;
   for (const field of ["prompt", "context", "platform", "mode", "import", "clear", "sidebar"]) el(field).disabled = true;
   el("result").hidden = true;
-  setStatus("Optimizing with your model… This can take a minute on a local computer.");
+  const mode = el("mode").value;
+  setStatus(mode === "fast" ? "Optimizing in Fast mode…" : "Optimizing with your model…");
+  const started = Date.now();
+  const tick = () => { el("waiting").textContent = Math.floor((Date.now() - started) / 1000) + " s elapsed · first run may need to load the model"; };
+  el("waiting").hidden = false;
+  tick();
+  const timer = setInterval(tick, 1000);
   try {
     const token = await readToken();
     if (!token) showSettings(true);
     const data = await api("/optimize", token, {
-      prompt, platform: el("platform").value, mode: el("mode").value, context: el("context").value.trim()
+      prompt, platform: el("platform").value, mode, context: el("context").value.trim()
     });
     if (typeof data.optimized_prompt !== "string" || !Array.isArray(data.changes) || !Array.isArray(data.questions)) {
       throw Error("The server returned an invalid result.");
@@ -130,6 +147,7 @@ el("optimize").addEventListener("click", async () => {
     el("output").value = data.optimized_prompt;
     const duration = typeof data.elapsed_ms === "number" && Number.isFinite(data.elapsed_ms) ? " · " + (data.elapsed_ms / 1000).toFixed(1) + " s" : "";
     el("model").textContent = "Model: " + data.model + duration;
+    showMetrics(data.metrics);
     renderList("changes", data.changes);
     renderList("questions", data.questions);
     renderList("warnings", Array.isArray(data.warnings) ? data.warnings.filter(v => typeof v === "string") : []);
@@ -137,6 +155,8 @@ el("optimize").addEventListener("click", async () => {
     setStatus("Ready for your review.", "success");
   } catch (error) { setStatus(describe(error), "error"); }
   finally {
+    clearInterval(timer);
+    el("waiting").hidden = true;
     button.disabled = false;
     for (const field of ["prompt", "context", "platform", "mode", "import", "clear", "sidebar"]) el(field).disabled = false;
   }

@@ -13,6 +13,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cases", default=str(ROOT / "holdout.jsonl"))
     parser.add_argument("--output", default="evaluation.jsonl")
+    parser.add_argument("--mode", choices=["fast","balanced","concise","detailed"],
+                        help="Override the mode for each case to compare latency on identical inputs.")
     args = parser.parse_args()
     token = os.environ.get("OPTIMIZER_TOKEN")
     if not token:
@@ -23,6 +25,9 @@ def main():
     warning_count = 0
     with open(args.output, "w", encoding="utf-8") as file:
         for case in cases:
+            case = {**case, "request": {**case["request"]}}
+            if args.mode:
+                case["request"]["mode"] = args.mode
             request = urllib.request.Request("http://127.0.0.1:8765/optimize",
                 data=json.dumps(case["request"]).encode("utf-8"),
                 headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})

@@ -18,7 +18,8 @@ def make_provider(environ=None):
             raise ValueError("OLLAMA_THINK must be true, false or default.")
         return OllamaProvider(model=model, base_url=env.get("OLLAMA_URL", "http://127.0.0.1:11434"),
                               timeout=timeout, num_ctx=int(env.get("OLLAMA_NUM_CTX", "8192")),
-                              think={"true": True, "false": False, "default": None}[thinking])
+                              think={"true": True, "false": False, "default": None}[thinking],
+                              keep_alive_minutes=int(env.get("OLLAMA_KEEP_ALIVE_MINUTES", "20")))
     if provider_name == "openai":
         return ChatProvider(endpoint=env.get("LLM_ENDPOINT", "http://127.0.0.1:11434/v1/chat/completions"),
                             model=model or "prompt-optimizer", api_key=env.get("LLM_API_KEY", ""),

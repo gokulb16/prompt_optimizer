@@ -9,7 +9,7 @@ import socket
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from optimizer.engine import OptimizeRequest, ValidationError, optimize
+from optimizer.engine import OptimizeRequest, ValidationError, optimize_with_metrics
 from optimizer.provider import ProviderError
 from optimizer.config import make_provider
 from optimizer.audit import constraint_warnings
@@ -22,7 +22,7 @@ EXTENSION_ORIGIN = re.compile(r"chrome-extension://[a-p]{32}$")
 def make_handler(provider, token):
     inference_slot = threading.BoundedSemaphore(1)
     class Handler(BaseHTTPRequestHandler):
-        server_version = "PromptOptimizer/0.2"
+        server_version = "PromptOptimizer/0.3"
         sys_version = ""
 
         def setup(self):
@@ -116,19 +116,21 @@ def make_handler(provider, token):
                 return self.reply(429, {"error": "The model is busy optimizing another prompt. Wait for it to finish."})
             start = time.monotonic()
             try:
-                result = optimize(request, provider)
+                result, metrics = optimize_with_metrics(request, provider)
                 warnings = constraint_warnings(request, result)
             except (ProviderError, ValidationError) as exc:
                 return self.reply(502, {"error": str(exc)})
             finally:
                 inference_slot.release()
             self.reply(200, {**result, "model": provider.model, "warnings": warnings,
-                             "elapsed_ms": round((time.monotonic() - start) * 1000)})
+                             "elapsed_ms": round((time.monotonic() - start) * 1000),
+                             "metrics": metrics})
     return Handler
 
 def main():
     parser = argparse.ArgumentParser(description="Start the local PromptOptimizer API.")
     parser.add_argument("--port", type=int, default=PORT, help="API port (extension uses 8765).")
+    parser.add_argument("--warmup", action="store_true", help="Optionally preload the local Ollama model before serving.")
     args = parser.parse_args()
     token = os.getenv("OPTIMIZER_TOKEN") or secrets.token_urlsafe(32)
     if len(token) < 24:
@@ -138,6 +140,19 @@ def main():
     except ValueError as exc:
         parser.error(str(exc))
     with ThreadingHTTPServer((ADDR, args.port), make_handler(provider, token)) as server:
+        if args.warmup:
+            warmup = getattr(provider, "warmup", None)
+            if not callable(warmup):
+                print("Warmup is only supported for local Ollama; continuing.", flush=True)
+            else:
+                print(f"Preloading {provider.model} into memory. This may take a while...", flush=True)
+                try:
+                    warmup()
+                    print("Model loaded. Starting the API.", flush=True)
+                except ProviderError as exc:
+                    print(f"Warmup failed: {exc} Continuing without preloading.", flush=True)
+                except KeyboardInterrupt:
+                    return
         print(f"PromptOptimizer listening at http://{ADDR}:{server.server_port}", flush=True)
         print(f"Model: {provider.model}", flush=True)
         print(f"Access token (paste into extension settings): {token}", flush=True)

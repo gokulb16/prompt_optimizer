@@ -7,7 +7,7 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from optimizer.audit import constraint_warnings
 from optimizer.config import make_provider
-from optimizer.engine import OptimizeRequest, OUTPUT_SCHEMA, optimize
+from optimizer.engine import OptimizeRequest, OUTPUT_SCHEMA, optimize, optimize_with_metrics
 from optimizer.ollama import OllamaProvider, DEFAULT_MODEL
 from optimizer.provider import ChatProvider, ProviderError
 from training.export_chat_data import export, convert_rows
@@ -90,7 +90,38 @@ class NativeAdapterTests(unittest.TestCase):
         self.assertIs(payload["think"], False)
         self.assertIs(payload["stream"], False)
         self.assertEqual(payload["options"]["num_ctx"], 8192)
+        self.assertEqual(payload["options"]["num_predict"], 2500)
+        self.assertEqual(payload["keep_alive"], "20m")
         self.assertNotIn("thinking", result)
+
+    def test_fast_payload_and_metrics(self):
+        self.response.update({"load_duration":1000000000, "eval_count":25, "eval_duration":5000000000})
+        req = OptimizeRequest.from_json({"prompt":"Explain sorting.", "mode":"fast"})
+        result,metrics = optimize_with_metrics(req,self.provider)
+        self.assertEqual(result, VALID)
+        self.assertEqual(self.captured["request"]["options"]["num_predict"],384)
+        self.assertEqual(metrics,{"load_ms":1000,"generation_ms":5000,"output_tokens":25,"tokens_per_second":5.0})
+        self.assertEqual(self.captured["request"]["think"],False)
+
+    def test_fast_truncation_is_rejected(self):
+        self.response["done_reason"] = "length"
+        with self.assertRaisesRegex(ProviderError,"Fast mode reached"):
+            self.provider.complete_for_request(OptimizeRequest.from_json({"prompt":"Hello","mode":"fast"}))
+
+    def test_warmup_no_prompt(self):
+        self.provider.warmup()
+        payload = self.captured["request"]
+        self.assertEqual(payload["messages"], [])
+        self.assertEqual(payload["model"], DEFAULT_MODEL)
+        self.assertEqual(payload["options"]["num_ctx"], 8192)
+        self.assertEqual(payload["keep_alive"], "20m")
+        self.assertNotIn("format", payload)
+
+    def test_warmup_respects_disabled_keepalive(self):
+        provider = OllamaProvider(base_url=self.provider.base_url, keep_alive_minutes=0)
+        with self.assertRaisesRegex(ProviderError,"disabled"):
+            provider.warmup()
+        self.assertNotIn("request", self.captured)
 
     def test_thinking_override(self):
         provider = OllamaProvider(base_url=self.provider.base_url, think=None)

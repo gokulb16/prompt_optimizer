@@ -91,7 +91,14 @@ class TestService(unittest.TestCase):
         self.assertEqual(data["model"],"test-model")
         self.assertEqual(data["warnings"],[])
         self.assertIsInstance(data["elapsed_ms"],int)
+        self.assertEqual(data["metrics"],{})
         self.assertEqual(headers["Cache-Control"], "no-store")
+    def test_fast_mode_api(self):
+        status, data, _ = self.request(payload={"prompt":"Explain sorting", "mode":"fast"})
+        self.assertEqual(status, 200)
+        self.assertEqual(data["optimized_prompt"], VALID["optimized_prompt"])
+        self.assertEqual(data["metrics"],{})
+
     def test_server_constraint_warning(self):
         status, data, _ = self.request(payload={"prompt":"Explain binary search in exactly 10 words"})
         self.assertEqual(status, 200)
